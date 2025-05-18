@@ -46,7 +46,7 @@
       <details>
         <summary>
           <a
-              href="https://github.com/beyond-sw-camp/be12-fin-HRIM-IMHR-BE/wiki/CI-CD">CI/CD</a>
+              href="https://github.com/beyond-sw-camp/be12-fin-HRIM-IMHR-BE/wiki/CICD">CI/CD</a>
         </summary>
         <ul>
           <li>
