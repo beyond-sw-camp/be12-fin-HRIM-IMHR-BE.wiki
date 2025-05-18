@@ -3,7 +3,7 @@
   <summary>
     백엔드
   </summary>
-  <ul>
+  <ul style="list-style-type: none;">
     <li>
       <details>
         <summary>
