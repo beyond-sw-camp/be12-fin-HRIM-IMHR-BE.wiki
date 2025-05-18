@@ -1,6 +1,6 @@
 ## 1.1 CI/CD 구성 개요
 
- **CI/CD (Continuous Integration & Continuous Delivery/Deployment)**는 개발부터 배포까지의 과정을 자동화하여, 소프트웨어를 빠르고 안정적으로 릴리스할 수 있도록 도와주는 개발 문화이자 기술 프로세스입니다.  
+**CI/CD**(Continuous Integration & Continuous Delivery/Deployment)는 개발부터 배포까지의 과정을 자동화하여, 소프트웨어를 빠르고 안정적으로 릴리스할 수 있도록 도와주는 개발 문화이자 기술 프로세스입니다.  
 IMHR 프로젝트에서는 CI/CD를 통해 **코드 품질을 유지하면서 효율적인 운영 환경을 구축**하는 것을 목표로 하였습니다.
 
 ---
