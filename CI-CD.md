@@ -70,3 +70,172 @@ IMHR 프로젝트에서는 **CI 도구로 Jenkins**, **CD 도구로 ArgoCD**를 
 
 
 이러한 이유로, IMHR 프로젝트는 **Jenkins + ArgoCD 조합을 통해 커스터마이징이 용이한 CI 환경과, 선언형으로 관리되는 안전한 CD 환경을 모두 확보**하였습니다.
+
+<hr/>
+
+## 1.3 전체 파이프라인 흐름도
+
+IMHR 프로젝트의 CI/CD 파이프라인은 **"PR 발생 → Jenkins CI 수행 → Docker 이미지 생성 및 배포 브랜치 YAML 수정 → ArgoCD가 이를 감지하고 배포"**라는 구조로 구성되어 있습니다.  
+이를 통해 **개발자가 Pull Request만 생성해도 운영 환경까지 자동으로 연동되는 GitOps 기반 배포 라인**이 구현됩니다.
+
+
+#### ✅ 전체 단계 요약
+
+1. **개발자가 GitHub에 Pull Request 생성**
+2. **GitHub Webhook을 통해 Jenkins 파이프라인 트리거**
+3. **Jenkins에서 다음 단계 수행**
+   - 소스 코드 클론 (main 브랜치)
+   - Gradle 빌드 (`.jar` 생성)
+   - Docker 이미지 빌드 및 Docker Hub로 푸시
+   - `deploy/argo/cd` 브랜치 체크아웃
+   - `backend-rollout.yml` 파일 내 이미지 태그 업데이트
+   - GitHub에 배포 브랜치(`deploy/argo/cd`) 푸시
+4. **ArgoCD가 변경된 배포 브랜치를 감지하여 자동 Sync 수행**
+5. **Kubernetes에 Blue/Green 방식으로 새로운 버전 배포**
+
+
+#### 🧭 파이프라인 흐름도
+
+```plaintext
+[1] 개발자 PR 생성
+        ↓ (Webhook)
+[2] GitHub → Jenkins 트리거
+        ↓
+[3] Jenkins
+    ├─ Git 클론 (main)
+    ├─ Gradle 빌드 → .jar 생성
+    ├─ Docker 이미지 빌드
+    ├─ Docker Hub 푸시 (예: imhrkr/imhr-backend:1.193)
+    ├─ deploy/argo/cd 브랜치 checkout
+    ├─ backend-rollout.yml 이미지 태그 수정
+    └─ Git push (deploy/argo/cd)
+        ↓
+[4] ArgoCD
+    ├─ Git 변경 감지
+    └─ K8s Rollout 자동 Sync (Blue/Green 방식)
+        ↓
+[5] 신규 버전 서비스 운영 시작
+```
+
+이러한 CI/CD 구조를 통해, IMHR 프로젝트는 **코드 변경부터 운영 반영까지의 과정을 자동화하고, 운영 리스크를 최소화하며, 효율적인 협업 체계를 구축**하였습니다.
+
+<hr/>
+
+## 1.4 Blue/Green 배포 (Argo Rollouts 기반)
+
+IMHR 프로젝트에서는 **서비스 무중단 배포와 안정성 확보**를 위해  
+Argo Rollouts를 활용한 **Blue/Green 배포 전략**을 적용하였습니다.  
+이 방식은 신규 버전이 실서비스에 영향을 주지 않도록 사전 테스트를 가능하게 하며,  
+문제 발생 시 빠르게 이전 버전으로 복귀할 수 있도록 설계되었습니다.
+
+
+#### ✅ Blue/Green 배포란?
+
+- **Blue**(운영 중인 버전)과 **Green**(신규 배포 버전)을 동시에 유지
+- Green 버전을 preview 상태로 먼저 띄우고, 문제없을 경우 운영 트래픽을 전환
+- 이슈 발생 시 운영 트래픽을 Blue로 즉시 복귀시킬 수 있음
+
+
+#### ✅ IMHR 프로젝트에서 Blue/Green 방식을 선택한 이유
+
+| 항목 | 설명 |
+|------|------|
+| **배포 안정성** | 운영 중인 Blue 인스턴스를 그대로 유지하면서 새로운 Green 버전을 검증할 수 있어 장애 발생 가능성을 최소화 |
+| **확실한 롤백 보장** | 문제가 발생하면 단순히 트래픽만 다시 Blue로 돌리면 되므로 롤백이 쉽고 빠름 |
+| **단순한 배포 흐름** | Rolling Update나 Canary처럼 세밀한 분할 없이 전체 전환이므로 로직과 트래픽 전략이 단순 |
+| **Argo Rollouts와의 높은 호환성** | Rollout 리소스에서 previewService, activeService만 정의하면 Blue/Green 전략을 손쉽게 구현 가능 |
+
+※ Rolling Update나 Canary 배포 방식은 부분적으로 점진 배포를 시도하지만,  
+운영 중인 시스템에 영향을 줄 수 있으며 설정과 모니터링이 더 복잡해질 수 있습니다.  
+IMHR 프로젝트는 초기 단계의 안정성과 빠른 전환을 고려해 Blue/Green을 선택했습니다.
+
+
+#### ✅ Argo Rollouts 구성 방식
+
+- `kind: Rollout` 리소스를 사용하여 `template`, `strategy` 등을 정의
+- `blueGreen.strategy` 항목을 통해 다음을 설정:
+  - `activeService`: 현재 운영 트래픽을 받는 서비스
+  - `previewService`: 신규 버전이 연결되는 테스트용 서비스
+- 배포 이후 ArgoCD UI 또는 CLI를 통해 Promote(전환) 수행
+
+
+#### 🧭 실제 배포 흐름 예시
+
+```plaintext
+[1] Jenkins → backend 이미지 빌드 및 Docker Hub에 Push
+        ↓
+[2] Jenkins → backend-rollout.yml 내 image tag 수정 후 Git Push
+        ↓
+[3] ArgoCD → Git 변경 감지 → Rollout 리소스 업데이트
+        ↓
+[4] Kubernetes → Green 버전 Pod 생성 → previewService에 연결
+        ↓
+[5] 운영자가 테스트 후 Promote 수행
+        ↓
+[6] activeService로 트래픽 전환 → 신규 버전 운영 시작
+```
+
+#### 📌 Blue/Green 배포 도입 효과
+- **운영 중단 없는 안전한 배포**
+- **새 버전에 대한 사전 테스트 가능**
+- **단순하고 예측 가능한 롤백 구조**
+- **프로젝트 초기 안정성 중심 운영에 적합**
+
+IMHR 프로젝트는 Blue/Green 배포를 통해 안전하고 신뢰할 수 있는 배포 환경을 구축하였으며, Argo Rollouts를 활용하여 이 과정을 선언형으로 자동화했습니다.
+
+<hr/>
+
+## 1.5 장애 대응 및 롤백 전략
+
+IMHR 프로젝트에서는 **안정적인 서비스 운영**을 위해  
+배포 실패 또는 예기치 못한 오류 발생 시 신속하게 대응할 수 있는  
+**자동/수동 롤백 체계와 배포 이력 추적 구조**를 구축하였습니다.
+
+
+#### ✅ 장애 대응 시나리오
+
+- 신규 버전 배포 후 서비스 응답 이상, 오류 로그 급증, 기능 동작 불가 등의 문제가 발생할 수 있음
+- 이러한 경우, 운영자는 **기존 버전(Blue)으로 빠르게 복귀**할 수 있어야 함
+- CI/CD 파이프라인과 ArgoCD 구조는 이러한 복귀가 용이하도록 설계되어 있음
+
+
+#### ✅ 롤백 전략
+
+1. **ArgoCD 기반 수동 롤백**
+   - ArgoCD UI 또는 CLI를 통해 이전 Revision을 선택하여 손쉽게 롤백 가능
+   - Git 리포지토리 내 YAML 정의가 버전 이력으로 남기 때문에  
+     이전 상태를 그대로 복원 가능
+
+2. **Git 커밋 기반 되돌리기**
+   - Jenkins가 YAML 파일에 기록한 image tag 변경 내역은 Git 커밋으로 남음
+   - 이전 커밋으로 `git revert` 또는 `git checkout` 후 재배포하면  
+     문제 없는 이전 상태로 신속 복구 가능
+
+3. **운영 중인 Blue 인스턴스 유지**
+   - Blue/Green 구조 상, Green 버전의 문제가 발생해도  
+     기존 Blue 서비스는 그대로 유지되어 트래픽 복귀가 즉시 가능
+   - promote 이전까지 preview 환경에서 충분한 테스트 후 운영 전환
+
+
+#### ✅ 자동화된 사전 대비책
+
+- **필요시 배포 전 Preview 단계에서의 사전 검증**  
+  운영 트래픽을 전환하기 전에 previewService에서 신규 버전 테스트 진행
+
+- **운영 중 Rollout 상태 모니터링**  
+  ArgoCD에서 Sync 상태, Health 체크 등을 통해 배포 상태를 실시간 확인 가능
+
+- **정확한 이미지 태그 관리**  
+  Jenkins에서 빌드 번호 기반 태깅(`1.${BUILD_NUMBER}`)을 사용하여  
+  배포된 이미지가 어떤 커밋/빌드에서 생성되었는지 명확히 추적 가능
+
+
+#### 📌 장애 대응 및 롤백 설계 효과
+
+- 문제 발생 시 수분 내로 복귀 가능 (운영 중단 최소화)
+- 모든 배포 내역이 Git 이력과 함께 관리되어 투명성 확보
+- 배포 구조가 단순하고 명확해, 비전문가도 UI 상에서 롤백 수행 가능
+
+
+IMHR 프로젝트는 이러한 체계를 통해 **안정성과 민첩성을 모두 갖춘 배포 환경**을 구현하였으며,  
+예측 불가한 운영 장애에도 효과적으로 대응할 수 있도록 대비하고 있습니다.
