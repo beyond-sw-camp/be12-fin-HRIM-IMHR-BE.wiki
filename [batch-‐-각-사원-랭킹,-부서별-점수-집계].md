@@ -45,9 +45,16 @@ spec:
 
 ![배치 개선 전](https://github.com/user-attachments/assets/5a213eee-c62f-4e65-b41f-8304baeaa7e0)
 
+* Module 분리 후 CronJob 설정
 
-MongoDB 도입 전, 부하 증가에 따라 **RPS 급감 및 지연 시간 급증 현상이 발생**해, 확실한 **성능 병목 발생**.
-MongoDB 도입 후, 동시 요청 **40 RPS 수준에서도 지속적인 처리 성능** 유지 달성.
+![한화시스템_Beyond_SW_캠프_12기_최종_프로젝트_발표_3팀 pptx](https://github.com/user-attachments/assets/a156f330-056d-48e5-9467-095f72518940)
+
+* JVM CPU 사용량
+     * 배치 작업으로 인한 CPU 부하가 현저히 줄어듦
+     * 특정 인스턴스에 편중되었던 작업이 분산되거나 최적화 됨
+
+* JVM 메모리 사용량
+     * 일정 수준의 메모리 최적화가 이루어짐
 
 ***
 ## 응답 시간(Response Time)
