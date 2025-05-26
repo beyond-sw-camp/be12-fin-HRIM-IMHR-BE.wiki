@@ -6,9 +6,7 @@
   <ul style="list-style-type: none;">
     <li>
       <details>
-<summary>
-          <a href="">핵심로직 상세 설명</a>
-        </summary>
+
 <summary>
           <a href="">핵심 로직 상세 설명</a>
         </summary>
